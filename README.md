@@ -1,4 +1,4 @@
-# 星空閱讀倒計時
+# Super Rolls-Royce Reading Helper
 
 桌面倒計時程式，在電腦前讀書時計時用。
 

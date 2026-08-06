@@ -1,9 +1,9 @@
 {
-  "name": "starfield-reading-timer",
+  "name": "super-rolls-royce-reading-helper",
   "version": "1.0.0",
-  "description": "星空閱讀倒計時",
+  "description": "Super Rolls-Royce Reading Helper — 無干擾的閱讀倒數計時器",
   "main": "main.js",
-  "author": "USER",
+  "author": "yuhsun2006-byte",
   "license": "MIT",
   "private": true,
   "scripts": {
@@ -18,8 +18,9 @@
     "electron-builder": "^25.0.0"
   },
   "build": {
-    "appId": "com.local.starfield-reading-timer",
-    "productName": "StarfieldReadingTimer",
+    "appId": "com.local.super-rolls-royce-reading-helper",
+    "productName": "Super Rolls-Royce Reading Helper",
+    "artifactName": "SuperRollsRoyceReadingHelper-${version}.${ext}",
     "directories": {
       "output": "dist"
     },
