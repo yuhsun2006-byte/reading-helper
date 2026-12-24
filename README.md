@@ -10,7 +10,7 @@
 - **場景**：星空、雪、雨、雨窗、純黑。
 - **流星**：預設 3 到 5 分鐘一顆，只走畫面外圍，不穿過時鐘；可以關掉，或只在暫停時出現。
 - 其他可調的：場景動態強度、時鐘亮度、開始後時鐘自動變暗。
-- Windows 風格會透出後面的桌面（需要 Windows 11 22H2 以上）。視窗沒有焦點時，系統會把它換成不透明的底色。
+- 全螢幕時標題列和視窗按鈕全部收掉，按 F 或 Esc 離開。
 
 滑鼠靜止 2.6 秒後，控制列會淡出，游標一併隱藏，讀書時畫面上只剩場景跟一個數字。滑鼠一動就回來。
 
@@ -49,7 +49,7 @@ npm run dist:linux   # Linux AppImage
 | T | 視窗置頂 |
 | F | 全螢幕 |
 | 1 / 2 / 3 | 25 / 45 / 60 分鐘 |
-| Esc | 收起面板 |
+| Esc | 收起面板；沒有面板時離開全螢幕 |
 
 空白鍵是開始／暫停，偷看時間另外給 P。不把兩件事綁在同一個鍵——只想確認剩幾分鐘，結果順手把計時暫停了會很煩。
 
@@ -73,7 +73,8 @@ npm run dist:linux   # Linux AppImage
 - 隱藏時鐘時底部保留一條極暗的進度線。全黑到沒有任何資訊，人反而會一直想按出來確認，等於更干擾。
 - 設定存 localStorage，整段包 try/catch，存取失敗無聲降級。
 - `contextIsolation: true`、`nodeIntegration: false`，渲染層只透過 preload 的 contextBridge 跟主行程溝通。
-- 字型用系統已安裝的，沒有內附。Retro 的粗襯線需要「Noto Serif TC」，沒有的電腦會換成其他襯線字。
+- 雪、雨、雨窗的底圖是實景照片。雨窗的水滴和水晶風格的數字、按鈕用 WebGL 即時折射後方畫面；不支援 WebGL2 的電腦會降級成靜態底圖和一般毛玻璃。
+- Retro 的鉻金屬數字是預先算好的圖。其他文字用系統已安裝的字型，沒有內附。
 - 執行期不連網，不引用任何 CDN 資源，離線完整運作。
 
 ## 結構
@@ -84,11 +85,17 @@ npm run dist:linux   # Linux AppImage
 index.html     畫面、場景、風格、計時、快捷鍵
 main.js        視窗、IPC、globalShortcut
 preload.js     contextBridge
+assets/        場景照片與數字素材（內嵌在 media.js）
 package.json   相依與 electron-builder 設定
 build/         程式圖示
 ```
 
 相依只有 `electron` 與 `electron-builder`。
+
+## 素材來源
+
+- 場景照片與棚燈反射：[Poly Haven](https://polyhaven.com)（CC0）——snowy_forest_path_01、rathaus、hansaplatz、studio_small_08，經過取景與調色。
+- 數字造型：Noto Serif TC、Nunito（SIL Open Font License）。
 
 ## 授權
 

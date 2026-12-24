@@ -1,6 +1,6 @@
 {
   "name": "jingyue",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "靜閱：安靜的沉浸式閱讀倒數計時器",
   "main": "main.js",
   "author": "yuhsun2006-byte",
@@ -26,6 +26,7 @@
     },
     "files": [
       "index.html",
+      "assets/media.js",
       "main.js",
       "preload.js",
       "package.json"

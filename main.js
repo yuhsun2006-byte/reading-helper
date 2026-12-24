@@ -1,13 +1,7 @@
 const { app, BrowserWindow, globalShortcut, ipcMain } = require("electron");
 const path = require("path");
-const os = require("os");
 
 let win = null;
-
-// 透出桌面要 Windows 11 22H2（組建 22621）以上
-function canGlass() {
-  return process.platform === "win32" && Number(os.release().split(".")[2]) >= 22621;
-}
 
 function createWindow() {
   win = new BrowserWindow({
@@ -17,8 +11,7 @@ function createWindow() {
     minHeight: 320,
     title: "靜閱",
     frame: false,                 // 標題列由各風格自己畫
-    // 壓克力材質只能在建立視窗時指定；其他風格的頁面是不透明的，看不到它。
-    ...(canGlass() ? { backgroundMaterial: "acrylic", backgroundColor: "#00000000" } : { backgroundColor: "#000000" }),
+    backgroundColor: "#000000",
     autoHideMenuBar: true,
     show: false,
     webPreferences: {
@@ -87,8 +80,6 @@ ipcMain.handle("fullscreen:toggle", () => {
   win.setFullScreen(next);
   return next;
 });
-
-ipcMain.handle("glass:get", () => canGlass());
 
 ipcMain.handle("window:action", (_event, name) => {
   if (!win || win.isDestroyed()) return;
