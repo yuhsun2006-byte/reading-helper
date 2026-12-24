@@ -40,7 +40,7 @@
   .time { font-family: var(--num); font-size: clamp(58px, 15vw, 168px); line-height: 1; font-variant-numeric: tabular-nums; }
   body.long .time { font-size: clamp(48px, 12vw, 150px); }
   .bar { width: min(360px, 46vw); height: var(--bh, 2px); background: #ffffff1c; border-radius: 9px; overflow: hidden; }
-  .bar-fill { width: 0; height: 100%; background: #ffffff8c; transition: width .3s linear; }
+  .bar-fill { width: 0; height: 100%; background: #ffffff8c; }
   .total { font-size: 13px; color: #c0c3c8; }
   .status, .total { text-shadow: 0 0 10px #000c, 0 1px 3px #000c; }
   :is([data-style=win], [data-style=mac]) .time { text-shadow: 0 0 .22em #0009; }
@@ -48,7 +48,7 @@
   /* ---------- 隱藏時鐘時的底部暗進度線 ---------- */
   .edge { position: fixed; left: 0; right: 0; bottom: 0; height: 2px; background: #ffffff0d; z-index: 3; opacity: 0; pointer-events: none; transition: opacity .7s ease; }
   body.clock-hidden .edge { opacity: 1; }
-  .edge-fill { width: 0; height: 100%; background: #ffffff3a; transition: width .3s linear; }
+  .edge-fill { width: 0; height: 100%; background: #ffffff3a; }
 
   /* ---------- 控制列 ---------- */
   .toolbar { position: fixed; z-index: 5; display: flex; font-size: 13px; color: var(--dim); }
@@ -64,7 +64,14 @@
   .custom-input { width: 62px; margin: 0 8px; background: #0006; border: 1px solid #ffffff40; border-radius: 6px; color: #fff; font: inherit; padding: 4px 7px; user-select: text; }
   .custom-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
   .toolbar, .dock, .pan, .cap, .wc { transition: opacity .5s ease; }
-  body.idle :is(.toolbar, .dock, .pan, .cap, .wc) { opacity: 0; pointer-events: none; }
+  /* 淡出後連同毛玻璃一起不畫 */
+  body.idle :is(.toolbar, .dock, .pan, .cap, .wc) { opacity: 0; pointer-events: none; visibility: hidden; transition: opacity .5s ease, visibility 0s .5s; }
+
+  /* ---------- 提示：復原、接回進度 ---------- */
+  .toast { position: fixed; z-index: 8; left: 50%; bottom: 98px; translate: -50% 0; max-width: calc(100% - 24px); display: flex; align-items: center; gap: 6px; padding: 4px 6px 4px 16px; font-size: 14px; color: #dcdee2; background: #1e1f21; border-radius: var(--br, 10px); box-shadow: 0 6px 20px #0008; -webkit-app-region: no-drag; }
+  .toast span { padding: 6px 10px 6px 0; }
+  .toast button { min-height: 34px; padding: 0 12px; border-radius: inherit; color: #fff; font-weight: 600; white-space: nowrap; }
+  .toast button:hover { background: #ffffff1c; }
 
   /* 視窗按鈕：Windows／Mac 用標題列那組，Retro／水晶用工具列尾端那組 */
   .cap { position: fixed; z-index: 4; pointer-events: none; font-size: 13px; color: var(--dim); }
@@ -76,7 +83,7 @@
   .pan { position: fixed; z-index: 7; right: 16px; top: 74px; width: 308px; max-width: calc(100% - 32px); max-height: calc(100% - 156px); overflow: auto; font-size: 14px; line-height: 1.5; color: #eee; padding: 16px 18px; display: grid; gap: 11px; border-radius: var(--r); scrollbar-width: thin; scrollbar-color: #ffffff40 transparent; }
   .pan b { display: block; font-weight: 500; margin-bottom: 7px; color: #c4c7cc; }
   .pan .o { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-  #optScene { grid-template-columns: repeat(3, 1fr); }
+  #optScene, #optPerf { grid-template-columns: repeat(3, 1fr); }
   .pan .o button { min-height: 34px; border-radius: var(--br, 10px); background: #ffffff12; color: #d2d4d8; }
   .pan .o button:hover { color: #fff; }
   .pan .o button[aria-pressed=true] { background: var(--sel, #f2f2f2); color: var(--selc, #111); }
@@ -87,6 +94,7 @@
   .keys .row { display: flex; justify-content: space-between; gap: 20px; }
   .keys .k { color: #f0f0f0; }
   .keys b { margin: 8px 0 0; }
+  .keys .bad .k { color: #e5a58f; }
 
   /* ---------- 1 水晶 ---------- */
   [data-style=ios] { --ui: "Nunito", "Segoe UI Variable Text", "Noto Sans TC", "Microsoft JhengHei UI", sans-serif; --num: "Nunito", "SF Pro Rounded", "Arial Rounded MT Bold", "Segoe UI Variable Display", sans-serif; --dim: #dfe2e6; --r: 26px; --br: 19px; --bh: 5px; --sel: #ffffff4a; --selc: #fff; }
@@ -167,7 +175,7 @@
     .dock .txt, .dock .preset { padding: 0 8px; }
     [data-style=mac] .cap { display: none; }
   }
-  @media (max-height: 420px) { .center { gap: 12px; padding-bottom: 60px; } .total { display: none; } .dock { bottom: 10px; } .pan { max-height: calc(100% - 84px); } }
+  @media (max-height: 420px) { .center { gap: 12px; padding-bottom: 60px; } .total { display: none; } .dock { bottom: 10px; } .toast { bottom: 74px; } .pan { max-height: calc(100% - 84px); } }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
@@ -203,6 +211,7 @@
   <div id="rowMeteor"><b>流星</b><div class="o" id="optMeteor"></div></div>
   <div id="rowAmount"><b>場景動態強度</b><input type="range" id="amount" min="20" max="100" aria-label="場景動態強度"></div>
   <div><b>時鐘亮度</b><input type="range" id="lum" min="30" max="100" aria-label="時鐘亮度"></div>
+  <div><b>效能</b><div class="o" id="optPerf"></div></div>
   <label>開始後時鐘自動變暗<input type="checkbox" id="soft"></label>
 </div>
 
@@ -211,15 +220,16 @@
   <div class="row"><span>開始 / 暫停</span><span class="k">空白</span></div>
   <div class="row"><span>偷看時間</span><span class="k">P</span></div>
   <div class="row"><span>重設</span><span class="k">R</span></div>
+  <div class="row"><span>復原剛才的重設</span><span class="k">Z</span></div>
   <div class="row"><span>隱藏 / 顯示時鐘</span><span class="k">H</span></div>
   <div class="row"><span>場景開關</span><span class="k">S</span></div>
   <div class="row"><span>視窗置頂</span><span class="k">T</span></div>
   <div class="row"><span>全螢幕</span><span class="k">F</span></div>
   <div class="row"><span>25 / 45 / 60 分鐘</span><span class="k">1 / 2 / 3</span></div>
   <b id="globalKeysTitle">全域</b>
-  <div class="row" data-global><span>開始 / 暫停</span><span class="k">Ctrl+Alt+Space</span></div>
-  <div class="row" data-global><span>隱藏 / 顯示時鐘</span><span class="k">Ctrl+Alt+H</span></div>
-  <div class="row" data-global><span>視窗置頂</span><span class="k">Ctrl+Alt+T</span></div>
+  <div class="row" data-global="Control+Alt+Space"><span>開始 / 暫停</span><span class="k">Ctrl+Alt+Space</span></div>
+  <div class="row" data-global="Control+Alt+H"><span>隱藏 / 顯示時鐘</span><span class="k">Ctrl+Alt+H</span></div>
+  <div class="row" data-global="Control+Alt+T"><span>視窗置頂</span><span class="k">Ctrl+Alt+T</span></div>
 </div>
 
 <div class="dock g" id="dock">
@@ -241,6 +251,8 @@
   <input class="custom-input" id="customInput" type="number" min="1" max="600" step="1"
          aria-label="自訂分鐘數（1–600）" hidden>
 </div>
+
+<div class="toast" id="toast" role="status" hidden><span id="toastText"></span><button id="toastBtn" type="button"></button></div>
 
 <script src="assets/media.js"></script>
 <script>
@@ -310,6 +322,7 @@
     var secs = Math.ceil(rem / 1000);
     if (secs === lastShownSeconds) return;
     lastShownSeconds = secs;
+    if (S.style === "ios") poke(60);
 
     const txt = formatTime(rem);
     while (timeEl.children.length > txt.length) timeEl.lastChild.remove();
@@ -327,13 +340,60 @@
   }
 
   function applyMode() {
+    if (desktop) desktop.setTimer(mode === "running", endAt);
+    saveSession();
     statusEl.textContent = STATUS_TEXT[mode];
     document.body.classList.toggle("running", mode === "running");
     btnRun.setAttribute("aria-label", mode === "running" ? "暫停" : "開始");
   }
 
+  /* ---------- 關掉再開能接著計時；誤按重設能復原 ---------- */
+
+  function saveSession() {
+    var active = mode === "running" || mode === "paused";
+    store.set("session", active ? { min: durationMs / 60000, left: currentRemaining() } : null);
+  }
+  window.addEventListener("pagehide", saveSession);
+  setInterval(function () { if (mode === "running") saveSession(); }, 10000);   // 當機或斷電最多少 10 秒
+
+  var toastTimer = 0, toastAction = null, undoState = null;
+
+  function showToast(text, label, action, ms) {
+    $("toastText").textContent = text;
+    $("toastBtn").textContent = label;
+    toastAction = action;
+    $("toast").hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(hideToast, ms);
+  }
+  function hideToast() { $("toast").hidden = true; toastAction = null; undoState = null; clearTimeout(toastTimer); }
+  $("toastBtn").addEventListener("click", function () { var f = toastAction; if (f === undo) undo(); else { hideToast(); if (f) f(); } });
+
+  // 進度會被清掉之前先記下來；剛開始幾秒不值得問
+  function keepForUndo() {
+    if (mode !== "running" && mode !== "paused") return null;
+    var left = currentRemaining();
+    return durationMs - left < 3000 ? null : { durationMs: durationMs, left: left, endAt: endAt, mode: mode };
+  }
+  function offerUndo(old) {
+    if (!old) return;
+    showToast("已重設，原本剩 " + formatTime(old.left), "復原", undo, 10000);
+    undoState = old;
+  }
+  function undo() {
+    var old = undoState;
+    hideToast();
+    if (!old) return;
+    showDuration(old.durationMs / 60000);
+    mode = old.mode; endAt = old.endAt; remainingMs = old.left;   // 計時中的話，當作沒中斷過
+    lastShownSeconds = -1;
+    applyMode();
+    render();
+  }
+
   function start() {
     if (mode === "running") return;
+    if (undoState) hideToast();
     if (mode === "done") { remainingMs = durationMs; lastShownSeconds = -1; }
     if (remainingMs <= 0) remainingMs = durationMs;
     ensureAudio();                       // 借這次使用者操作解除自動播放限制
@@ -354,18 +414,28 @@
   function toggleRun() { if (mode === "running") pause(); else start(); }
 
   function reset() {
+    var old = keepForUndo();
     mode = "idle";
     remainingMs = durationMs;
     endAt = 0;
     lastShownSeconds = -1;
     applyMode();
     render();
+    offerUndo(old);
   }
 
   function setDuration(minutes) {
     var m = Math.round(minutes);
     if (!isFinite(m)) return;
     if (m < 1) m = 1; else if (m > 600) m = 600;
+    var old = keepForUndo();
+    showDuration(m);
+    mode = "idle";
+    reset();
+    offerUndo(old);
+  }
+
+  function showDuration(m) {
     durationMs = m * 60000;
     store.set("durationMin", m);
     totalEl.textContent = m + " 分鐘";
@@ -373,7 +443,6 @@
       b.classList.toggle("on", Number(b.dataset.min) === m);
     });
     btnCustom.classList.toggle("on", m !== 25 && m !== 45 && m !== 60);
-    reset();
   }
 
   function finish() {
@@ -386,11 +455,13 @@
     playChime();
   }
 
-  // 計時邏輯獨立於 rAF：視窗被遮住時 rAF 會停，但這裡照跑。
-  setInterval(function () {
+  // 計時邏輯獨立於 rAF。視窗被蓋住時這裡會變慢，所以結束時間另外由主行程叫醒。
+  function tick() {
     if (mode === "running" && Date.now() >= endAt) { finish(); return; }
     render();
-  }, 200);
+  }
+  setInterval(tick, 200);
+  if (desktop) desktop.onTimerTick(tick);
 
   /* ================= 隱藏時鐘 / 偷看 ================= */
 
@@ -424,7 +495,7 @@
     document.body.classList.remove("idle");
     clearTimeout(idleTimer);
     idleTimer = setTimeout(function () {
-      if (lookPanel.hidden) document.body.classList.add("idle");   // 正在調外觀時不要淡出
+      if (lookPanel.hidden && customInput.hidden) document.body.classList.add("idle");   // 正在調外觀或輸入分鐘時不要淡出
     }, 2600);
   }
 
@@ -478,7 +549,8 @@
   const STYLES = [["retro", "Retro"], ["ios", "水晶"], ["win", "Windows"], ["mac", "Mac"]];
   const SCENES = [["star", "星空"], ["snow", "雪"], ["rain", "雨"], ["pane", "雨窗"], ["none", "純黑"]];
   const METEORS = [["off", "關"], ["rare", "3 到 5 分鐘"], ["some", "1 到 2 分鐘"], ["rest", "只在暫停時"]];
-  const S = { style: "retro", scene: "star", lastScene: "star", met: "rare", lum: 80, amt: 60, soft: true };
+  const PERFS = [["save", "省電"], ["std", "標準"], ["smooth", "流暢"]];
+  const S = { perf: "std", style: "retro", scene: "star", lastScene: "star", met: "rare", lum: 80, amt: 60, soft: true };
   const NUM = { lum: [30, 100], amt: [20, 100] };
   (function load() {
     const saved = store.get("look", null) || {};
@@ -488,11 +560,12 @@
     else if (store.get("skyOn", true) === false) S.scene = "none";      // 1.0 版的「星空關」
     if (has(SCENES, saved.lastScene) && saved.lastScene !== "none") S.lastScene = saved.lastScene;
     if (has(METEORS, saved.met)) S.met = saved.met;
+    if (has(PERFS, saved.perf)) S.perf = saved.perf;
     if (typeof saved.soft === "boolean") S.soft = saved.soft;
     for (const k in NUM) if (typeof saved[k] === "number") S[k] = Math.max(NUM[k][0], Math.min(NUM[k][1], saved[k]));
   })();
 
-  const GROUPS = [["optStyle", STYLES, "style"], ["optScene", SCENES, "scene"], ["optMeteor", METEORS, "met"]];
+  const GROUPS = [["optStyle", STYLES, "style"], ["optScene", SCENES, "scene"], ["optMeteor", METEORS, "met"], ["optPerf", PERFS, "perf"]];
 
   function applyLook(changed) {
     const st = document.body.style;
@@ -504,7 +577,7 @@
     $("rowMeteor").hidden = S.scene !== "star";
     $("rowAmount").hidden = S.scene === "none";
     if (changed === "met") nextShot = T + gap();
-    if (!changed || changed === "scene") build();
+    if (!changed || changed === "scene" || changed === "perf") build(); else poke(300);
   }
 
   function setLook(key, value) {
@@ -577,11 +650,12 @@
   }
 
   function build() {
-    D = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight;
+    D = Math.min(S.perf === "save" ? 1 : 2, devicePixelRatio || 1); W = innerWidth; H = innerHeight;
     cv.style.width = W + "px"; cv.style.height = H + "px";
     cv.width = Math.round(W * D); cv.height = Math.round(H * D);
     c.setTransform(D, 0, 0, D, 0, 0);
     P = []; shots = [];
+    const few = S.perf === "save" ? .6 : 1;
     bg = off(cv.width, cv.height);
     const b = bg.getContext("2d"), s = S.scene;
     b.scale(D, D); b.fillStyle = "#000"; b.fillRect(0, 0, W, H);
@@ -594,17 +668,18 @@
     if (s === "snow") {
       if (pics.snow) cover(b, pics.snow);
       const k = W * H / 1e6;
-      for (let i = 0; i < 520 * k; i++) { const z = Math.random(); P.push({ x: R(0, W), y: R(0, H), r: R(.7, 1.5), v: R(13, 24), a: R(.22, .6), z: .25, p: R(0, 6.3), f: R(.1, .3), k: 0 }); }   // 遠：細密
-      for (let i = 0; i < 110 * k; i++) P.push({ x: R(0, W), y: R(0, H), r: R(1.5, 3), v: R(28, 46), a: R(.4, .8), z: .6, p: R(0, 6.3), f: R(.15, .4), k: i % 2 });
-      for (let i = 0; i < 12 * k; i++) P.push({ x: R(0, W), y: R(0, H), r: R(9, 22), v: R(60, 95), a: R(.07, .16), z: 1.3, p: R(0, 6.3), f: R(.1, .25), k: 2 });      // 近：失焦的大片
+      for (let i = 0; i < 520 * k * few; i++) { const z = Math.random(); P.push({ x: R(0, W), y: R(0, H), r: R(.7, 1.5), v: R(13, 24), a: R(.22, .6), z: .25, p: R(0, 6.3), f: R(.1, .3), k: 0 }); }   // 遠：細密
+      for (let i = 0; i < 110 * k * few; i++) P.push({ x: R(0, W), y: R(0, H), r: R(1.5, 3), v: R(28, 46), a: R(.4, .8), z: .6, p: R(0, 6.3), f: R(.15, .4), k: i % 2 });
+      for (let i = 0; i < 12 * k * few; i++) P.push({ x: R(0, W), y: R(0, H), r: R(9, 22), v: R(60, 95), a: R(.07, .16), z: 1.3, p: R(0, 6.3), f: R(.1, .25), k: 2 });      // 近：失焦的大片
     }
     if (s === "rain") {
       if (pics.rain) cover(b, pics.rain);
       const k = W * H / 1e6;
-      for (let i = 0; i < 620 * k; i++) { const z = Math.pow(Math.random(), 1.8); P.push({ x: R(-60, W + 60), y: R(-H * .1, H), z, l: 10 + z * 46, v: 520 + z * 780, a: .10 + z * .16 }); }
+      for (let i = 0; i < 620 * k * few; i++) { const z = Math.pow(Math.random(), 1.8); P.push({ x: R(-60, W + 60), y: R(-H * .1, H), z, l: 10 + z * 46, v: 520 + z * 780, a: .10 + z * .16 }); }
       P.hits = [];
     }
     if (s === "pane") pane.reset();
+    poke(300);
   }
 
   function shoot() {                        // 流星只走外圍，不穿過時鐘
@@ -681,9 +756,33 @@
     }
   }
 
+  // 場景都很慢，每秒 30 張就看不出差別；只有流星、玻璃淡入淡出時才加快。
+  // 純黑沒有東西在動，畫完就停，等 poke() 再叫醒。
+  const FPS = { save: 24, std: 30, smooth: 60 };
+  let looping = false, awake = 0, every = 0;
+
+  function poke(ms) {
+    awake = Math.max(awake, performance.now() + ms);
+    if (!looping) { looping = true; requestAnimationFrame(frame); }
+  }
+  function next() {
+    const now = performance.now(), lively = now < awake, moving = S.scene !== "none" && !still.matches;
+    if (!moving && !lively) { looping = false; return; }
+    const quick = shots.length || (lively && S.style === "ios"), fps = Math.max(FPS[S.perf], quick ? (S.perf === "save" ? 30 : 60) : 0);
+    every = 1000 / fps;
+    setTimeout(() => requestAnimationFrame(frame), Math.max(0, last + every - now - 5));
+  }
+  // 水晶的玻璃是畫出來的，介面一有變化就要跟著重畫
+  new MutationObserver(() => { if (S.style === "ios") poke(1100); }).observe(document.body, { attributes: true, attributeFilter: ["class", "style", "data-style"] });
+  still.addEventListener("change", () => poke(300));
+
   function frame(now) {
-    requestAnimationFrame(frame);
-    if (now - last < 12) return;            // 高更新率螢幕不必畫那麼多張，省電
+    if (now - last < every - 3.5) { requestAnimationFrame(frame); return; }   // 高更新率螢幕會提早叫，等到該畫的那一格
+    paint(now);
+    next();
+  }
+
+  function paint(now) {
     const dt = Math.min(.05, (now - last) / 1000 || 0);
     last = now;
     if (!bg || !W) return;
@@ -721,6 +820,18 @@
     return t;
   }
 
+  // 顯示卡驅動重置或被系統收回時，重新載入畫面最可靠；計時進度照常接續。
+  function recover() {
+    try {
+      const prev = Number(sessionStorage.getItem("srt.recoverAt")) || 0;
+      if (Date.now() - prev < 60000) return;                 // 一直失敗就不要無限重載，改用一般外觀
+      sessionStorage.setItem("srt.recoverAt", Date.now());
+      sessionStorage.setItem("srt.recover", JSON.stringify({ running: mode === "running", endAt, hidden: clockHidden }));
+    } catch (e) { return; }
+    setTimeout(() => location.reload(), 1200);
+  }
+  cv.addEventListener("contextlost", recover);
+
   /* ---------- 雨窗：水滴是法線圖，著色器用它折射窗外的實景 ---------- */
   const pane = (() => {
     let gl, u, el, water, wx, dots, dx, drops = [], ready = false, w = 0, h = 0, k = 1;
@@ -740,6 +851,7 @@
       if (ready || !pics.pane_bg || !pics.pane_fg) return ready;
       try {
         el = off(4, 4); gl = el.getContext("webgl2", { alpha: false, antialias: false });
+        el.addEventListener("webglcontextlost", () => { ready = false; pics.pane_bg = null; recover(); });
         u = program(gl, "out vec2 uv;void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);uv=vec2(p.x,1.-p.y);gl_Position=vec4(p*2.-1.,0,1);}", `
           in vec2 uv; out vec4 o; uniform sampler2D bgT, fgT, wT; uniform vec2 px, fit;
           vec2 cov(vec2 p){ return (p - .5) * fit + .5; }
@@ -817,6 +929,7 @@
       if (ready || failed || !pics.env || !pics.ios) return ready;
       try {
         gl = el.getContext("webgl2", { alpha: true, premultipliedAlpha: true, antialias: false });
+        el.addEventListener("webglcontextlost", () => { ready = false; failed = true; recover(); });
         u = program(gl, `
           uniform vec4 box; uniform vec2 res; out vec2 p;
           void main(){ vec2 q = vec2(gl_VertexID & 1, gl_VertexID >> 1); p = box.xy + q * box.zw; gl_Position = vec4(p / res * vec2(2., -2.) + vec2(-1., 1.), 0, 1); }`, `
@@ -887,7 +1000,7 @@
     };
     function draw() {
       const on = S.style === "ios" && init();
-      document.body.classList.toggle("crystal", on);
+      if (document.body.classList.contains("crystal") !== on) document.body.classList.toggle("crystal", on);
       if (!on) return;
       if (el.width !== cv.width || el.height !== cv.height) { el.width = cv.width; el.height = cv.height; gl.viewport(0, 0, el.width, el.height); gl.uniform2f(u.res, el.width, el.height); gl.uniform1f(u.D, D); }
       gl.activeTexture(gl.TEXTURE0); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cv); gl.generateMipmap(gl.TEXTURE_2D);
@@ -996,6 +1109,7 @@
     keysPanel.hidden = which !== "keys" || !keysPanel.hidden;
     btnLook.classList.toggle("on", !lookPanel.hidden);
     btnKeys.classList.toggle("on", !keysPanel.hidden);
+    if (S.style === "ios") poke(300);
   }
   btnLook.addEventListener("click", function () { showPanel("look"); });
   btnKeys.addEventListener("click", function () { showPanel("keys"); });
@@ -1022,6 +1136,7 @@
     switch (key) {
       case "p": e.preventDefault(); peek(); break;
       case "r": e.preventDefault(); reset(); break;
+      case "z": if (undoState) { e.preventDefault(); undo(); } break;
       case "h": e.preventDefault(); setClockHidden(!clockHidden); break;
       case "s": e.preventDefault(); toggleScene(); break;
       case "Escape":            // 先收面板，再按一次離開全螢幕
@@ -1075,11 +1190,41 @@
     document.body.classList.add("art");
   }
 
+  var session = store.get("session", null);     // 要在 setDuration 之前讀，它會清掉
   var savedMin = store.get("durationMin", 45);
   setDuration(typeof savedMin === "number" ? savedMin : 45);
 
+  if (session && session.min >= 1 && session.min <= 600 && session.left > 0 && session.left <= session.min * 60000) {
+    var back = null;
+    try {
+      back = JSON.parse(sessionStorage.getItem("srt.recover"));
+      sessionStorage.removeItem("srt.recover");
+    } catch (e) { /* 忽略 */ }
+    showDuration(session.min);
+    remainingMs = session.left;
+    mode = "paused";
+    if (back && back.running) { mode = "running"; endAt = back.endAt; }
+    lastShownSeconds = -1;
+    applyMode();
+    render();
+    if (back) { if (back.hidden) setClockHidden(true); }
+    else showToast("已接回上次的進度", "重新開始", function () { mode = "idle"; reset(); }, 10000);
+  }
+
+  if (desktop) desktop.getShortcutIssues().then(function (list) {
+    if (!list.length) { store.set("shortcutIssues", ""); return; }
+    list.forEach(function (name) {
+      var row = keysPanel.querySelector('[data-global="' + name + '"]');
+      row.classList.add("bad");
+      row.querySelector(".k").textContent += "（被占用）";
+    });
+    var key = list.join();
+    if (store.get("shortcutIssues", "") === key || !$("toast").hidden) return;   // 同樣的狀況只提醒一次
+    store.set("shortcutIssues", key);
+    showToast("有全域快捷鍵被其他程式占用", "查看", function () { wake(); if (keysPanel.hidden) showPanel("keys"); }, 10000);
+  });
+
   applyLook();
-  requestAnimationFrame(frame);
 
   applyMode();
   wake();
