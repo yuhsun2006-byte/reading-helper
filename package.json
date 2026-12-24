@@ -1,7 +1,7 @@
 {
-  "name": "super-rolls-royce-reading-helper",
-  "version": "1.0.0",
-  "description": "Super Rolls-Royce Reading Helper — 無干擾的閱讀倒數計時器",
+  "name": "jingyue",
+  "version": "2.0.0",
+  "description": "靜閱：安靜的沉浸式閱讀倒數計時器",
   "main": "main.js",
   "author": "yuhsun2006-byte",
   "license": "MIT",
@@ -18,9 +18,9 @@
     "electron-builder": "^25.0.0"
   },
   "build": {
-    "appId": "com.local.super-rolls-royce-reading-helper",
-    "productName": "Super Rolls-Royce Reading Helper",
-    "artifactName": "SuperRollsRoyceReadingHelper-${version}.${ext}",
+    "appId": "com.local.jingyue",
+    "productName": "靜閱",
+    "artifactName": "Jingyue-${version}.${ext}",
     "directories": {
       "output": "dist"
     },
@@ -31,14 +31,17 @@
       "package.json"
     ],
     "win": {
-      "target": "portable"
+      "target": "portable",
+      "icon": "build/icon.ico"
     },
     "mac": {
-      "target": "dmg"
+      "target": "dmg",
+      "icon": "build/icon.png"
     },
     "linux": {
       "target": "AppImage",
-      "category": "Utility"
+      "category": "Utility",
+      "icon": "build/icon.png"
     }
   }
 }

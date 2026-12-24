@@ -8,6 +8,10 @@ contextBridge.exposeInMainWorld("desktop", {
   getFullScreen: () => ipcRenderer.invoke("fullscreen:get"),
   toggleFullScreen: () => ipcRenderer.invoke("fullscreen:toggle"),
 
+  canGlass: () => ipcRenderer.invoke("glass:get"),
+  // name 為 "minimize"、"maximize" 或 "close"
+  windowAction: (name) => ipcRenderer.invoke("window:action", name),
+
   // 主行程的 globalShortcut 觸發時回呼，name 為 "toggle-run" 或 "toggle-hide"
   onGlobalShortcut: (callback) => {
     ipcRenderer.on("global-shortcut", (_event, name) => callback(name));
