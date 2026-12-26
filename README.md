@@ -7,7 +7,7 @@
 ## 畫面
 
 - **介面風格**：Retro（預設）、水晶、Windows、Mac，字形跟著風格一起換。
-- **場景**：星空、雪、雨、雨窗、純黑。
+- **場景**：星空、雪、雨、雨窗、實拍雪、實拍雨、純黑。前三個是程式畫的極簡場景：全黑，只留主體。
 - **流星**：預設 3 到 5 分鐘一顆，只走畫面外圍，不穿過時鐘；可以關掉，或只在暫停時出現。
 - 其他可調的：場景動態強度、時鐘亮度、開始後時鐘自動變暗。
 - **效能**：省電（每秒 24 張、低解析度）、標準（30 張，預設）、流暢（60 張）。
@@ -19,6 +19,7 @@
 
 - 計時中不讓螢幕關閉或電腦自動睡眠；暫停或結束就放開。
 - 計時中按到重設或換分鐘數，10 秒內可以按 Z 或「復原」，時間當作沒中斷過。
+- 自訂過的分鐘數會留在控制列上（最多三個），按住或按右鍵可以移除。
 - 關掉再開會接回上次的進度，停在暫停。關著的時間不算。
 - 重複開啟會叫出原本的視窗。
 
@@ -84,7 +85,7 @@ npm run dist:linux   # Linux AppImage
 - 隱藏時鐘時底部保留一條極暗的進度線。全黑到沒有任何資訊，人反而會一直想按出來確認，等於更干擾。
 - 設定存 localStorage，整段包 try/catch，存取失敗無聲降級。
 - `contextIsolation: true`、`nodeIntegration: false`，渲染層只透過 preload 的 contextBridge 跟主行程溝通。
-- 雪、雨、雨窗的底圖是實景照片。雨窗的水滴和水晶風格的數字、按鈕用 WebGL 即時折射後方畫面；不支援 WebGL2 的電腦會降級成靜態底圖和一般毛玻璃。
+- 雨窗的底圖是實景照片；實拍雪、實拍雨是調成黑白、剪成無縫循環的影片，選到才載入，看不見就暫停。雨窗的水滴和水晶風格的數字、按鈕用 WebGL 即時折射後方畫面；不支援 WebGL2 的電腦會降級成靜態底圖和一般毛玻璃。
 - Retro 的鉻金屬數字是預先算好的圖。其他文字用系統已安裝的字型，沒有內附。
 - 執行期不連網，不引用任何 CDN 資源，離線完整運作。
 
@@ -96,7 +97,7 @@ npm run dist:linux   # Linux AppImage
 index.html     畫面、場景、風格、計時、快捷鍵
 main.js        視窗、IPC、globalShortcut
 preload.js     contextBridge
-assets/        場景照片與數字素材（內嵌在 media.js）
+assets/        場景照片與數字素材（media.js）、實拍循環（film_*.js）
 package.json   相依與 electron-builder 設定
 build/         程式圖示
 ```
@@ -105,7 +106,8 @@ build/         程式圖示
 
 ## 素材來源
 
-- 場景照片與棚燈反射：[Poly Haven](https://polyhaven.com)（CC0）——snowy_forest_path_01、rathaus、hansaplatz、studio_small_08，經過取景與調色。
+- 場景照片與棚燈反射：[Poly Haven](https://polyhaven.com)（CC0）——hansaplatz、studio_small_08，經過取景與調色。
+- 實拍雪、實拍雨：Pexels [5485148](https://www.pexels.com/video/5485148/)、[36344044](https://www.pexels.com/video/36344044/)（Pexels License），經過剪輯並調成黑白。這兩支影片不適用本專案的 MIT 授權。
 - 數字造型：Noto Serif TC、Nunito（SIL Open Font License）。
 
 ## 授權

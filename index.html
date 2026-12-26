@@ -60,6 +60,9 @@
   .run .ico-pause { display: none; }
   body.running .run .ico-play { display: none; }
   body.running .run .ico-pause { display: block; }
+  .recent { display: flex; }
+  .recent:not(:empty)::before { content: ""; width: 1px; height: 18px; background: #ffffff26; margin: 0 5px; align-self: center; flex: none; }
+  .recent button { touch-action: none; }
   .sep { width: 1px; height: 18px; background: #ffffff26; margin: 0 5px; flex: none; }
   .custom-input { width: 62px; margin: 0 8px; background: #0006; border: 1px solid #ffffff40; border-radius: 6px; color: #fff; font: inherit; padding: 4px 7px; user-select: text; }
   .custom-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
@@ -142,7 +145,14 @@
 
   /* ---------- 3 Retro ---------- */
   [data-style=retro] { --serif: "Noto Serif TC", "Source Han Serif TC", "Songti TC", "Bodoni MT Black", "Cambria", serif; --num: var(--serif); --dim: #a3a3a3; --r: 26px; --br: 99px; --bh: 6px; }
-  [data-style=retro] .toolbar { top: 14px; right: 12px; font-weight: 500; }
+  /* 控制列：細宋體、單色、字距拉開。金屬質感只留給中間的大數字 */
+  [data-style=retro] .toolbar { top: 14px; right: 12px; font-size: 13.5px; }
+  [data-style=retro] :is(.toolbar, .dock, .toast, .keys, .pan label, .pan .o button) { font-family: var(--serif); }
+  [data-style=retro] :is(.toolbar > button, .dock .txt, .dock .preset) { font-weight: 500; letter-spacing: .14em; color: #9b9ea3; }
+  [data-style=retro] :is(.toolbar > button:hover, .toolbar > .on, .dock .txt:hover, .dock .preset:hover, .dock .on) { color: #f4f5f6; }
+  [data-style=retro] .dock .txt { font-size: 13.5px; }
+  [data-style=retro] .dock .preset { font-size: 16px; letter-spacing: .02em; }
+  [data-style=retro] :is(.total, .toast) { font-family: var(--serif); font-weight: 500; letter-spacing: .06em; }
   [data-style=retro] :is(.dock, .pan) { background: #1b1b1b; }
   [data-style=retro] .dock { padding: 8px 14px 8px 8px; border-radius: 99px; font-weight: 700; }
   [data-style=retro] .run { width: 78px; border-radius: 99px; }
@@ -150,7 +160,8 @@
   [data-style=retro] :is(.status, .pan b) { font-family: var(--serif); font-weight: 900; color: #e4e4e4; }
   [data-style=retro] .status { font-size: 19px; }
   [data-style=retro] .pan b { font-size: 16px; }
-  [data-style=retro] .pan .o button { background: #262626; font-weight: 500; }
+  [data-style=retro] .pan .o button { background: #262626; font-weight: 700; }
+  [data-style=retro] :is(.pan label, .keys) { font-weight: 600; }
   [data-style=retro] .pan .o button[aria-pressed=true] { background: #f2f2f2; }
 
   /* ---------- 4 Mac ---------- */
@@ -172,7 +183,9 @@
 
   @media (max-width: 620px) {
     .toolbar button { padding: 0 6px; font-size: 12px; }
+    [data-style=retro] :is(.toolbar > button, .dock .txt) { letter-spacing: .06em; }
     .dock .txt, .dock .preset { padding: 0 8px; }
+    .recent button:not([data-latest]) { display: none; }
     [data-style=mac] .cap { display: none; }
   }
   @media (max-height: 420px) { .center { gap: 12px; padding-bottom: 60px; } .total { display: none; } .dock { bottom: 10px; } .toast { bottom: 74px; } .pan { max-height: calc(100% - 84px); } }
@@ -247,6 +260,7 @@
   <button class="preset" type="button" data-min="25">25</button>
   <button class="preset" type="button" data-min="45">45</button>
   <button class="preset" type="button" data-min="60">60</button>
+  <span class="recent" id="recent"></span>
   <button class="txt" id="btnCustom" type="button">自訂</button>
   <input class="custom-input" id="customInput" type="number" min="1" max="600" step="1"
          aria-label="自訂分鐘數（1–600）" hidden>
@@ -273,6 +287,7 @@
   var customInput = $("customInput");
   var keysPanel = $("keysPanel"), lookPanel = $("lookPanel");
   var presets = Array.prototype.slice.call(document.querySelectorAll(".preset"));
+  var FIXED = [25, 45, 60];
 
   var desktop = window.desktop || null;   // preload 注入，瀏覽器直開時為 null
 
@@ -439,10 +454,49 @@
     durationMs = m * 60000;
     store.set("durationMin", m);
     totalEl.textContent = m + " 分鐘";
-    presets.forEach(function (b) {
-      b.classList.toggle("on", Number(b.dataset.min) === m);
+    markPreset(m);
+  }
+
+  function markPreset(m) {
+    var hit = false;
+    presets.concat(Array.prototype.slice.call($("recent").children)).forEach(function (b) {
+      var on = Number(b.dataset.min) === m;
+      b.classList.toggle("on", on);
+      hit = hit || on;
     });
-    btnCustom.classList.toggle("on", m !== 25 && m !== 45 && m !== 60);
+    btnCustom.classList.toggle("on", !hit);
+  }
+
+  /* 自訂過的分鐘數留在列上：最多三個，新的擠掉最舊的；按住或按右鍵移除 */
+  var recents = [];                         // 新的在前
+
+  function setRecents(list) {
+    recents = list.filter(function (m, i) {
+      return typeof m === "number" && m >= 1 && m <= 600 && FIXED.indexOf(m) < 0 && list.indexOf(m) === i;
+    }).slice(0, 3);
+    store.set("recentMins", recents);
+    var box = $("recent");
+    box.textContent = "";
+    recents.slice().sort(function (a, b) { return a - b; }).forEach(function (m) {
+      var b = document.createElement("button"), timer = 0, held = false;
+      b.type = "button"; b.className = "preset"; b.dataset.min = m; b.textContent = m;
+      b.title = "按住可移除";
+      if (m === recents[0]) b.dataset.latest = "";
+      function remove() { held = true; clearTimeout(timer); dropRecent(m); }
+      b.addEventListener("pointerdown", function (e) { held = false; if (e.button === 0) timer = setTimeout(remove, 650); });
+      ["pointerup", "pointerleave", "pointercancel"].forEach(function (n) { b.addEventListener(n, function () { clearTimeout(timer); }); });
+      b.addEventListener("contextmenu", function (e) { e.preventDefault(); remove(); });
+      b.addEventListener("click", function () { if (!held) { closeCustom(); setDuration(m); } });
+      box.appendChild(b);
+    });
+    markPreset(Math.round(durationMs / 60000));
+    if (S.style === "ios") poke(300);
+  }
+
+  function dropRecent(m) {                  // 只從列上拿掉，不動正在跑的計時
+    var before = recents.slice();
+    setRecents(recents.filter(function (x) { return x !== m; }));
+    showToast("已移除 " + m + " 分鐘", "放回來", function () { setRecents(before); }, 6000);
   }
 
   function finish() {
@@ -547,7 +601,7 @@
   /* ================= 外觀設定 ================= */
 
   const STYLES = [["retro", "Retro"], ["ios", "水晶"], ["win", "Windows"], ["mac", "Mac"]];
-  const SCENES = [["star", "星空"], ["snow", "雪"], ["rain", "雨"], ["pane", "雨窗"], ["none", "純黑"]];
+  const SCENES = [["star", "星空"], ["snow", "雪"], ["rain", "雨"], ["pane", "雨窗"], ["filmsnow", "實拍雪"], ["filmrain", "實拍雨"], ["none", "純黑"]];
   const METEORS = [["off", "關"], ["rare", "3 到 5 分鐘"], ["some", "1 到 2 分鐘"], ["rest", "只在暫停時"]];
   const PERFS = [["save", "省電"], ["std", "標準"], ["smooth", "流暢"]];
   const S = { perf: "std", style: "retro", scene: "star", lastScene: "star", met: "rare", lum: 80, amt: 60, soft: true };
@@ -585,6 +639,7 @@
     S[key] = value;
     store.set("look", S);
     applyLook(key);
+    if (key === "amt") film.sync();
   }
 
   function toggleScene() { setLook("scene", S.scene === "none" ? S.lastScene : "none"); }
@@ -605,7 +660,8 @@
   $("soft").addEventListener("change", (e) => setLook("soft", e.target.checked));
 
   /* ================= 場景 ================= */
-  // 雪、雨、雨窗的底圖是實景照片（assets/media.js，內嵌資料所以不受 file:// 跨來源限制）
+  // 星空、雪、雨都是程式畫的：純黑，只留主體。雨窗用實景照片，實拍雪、實拍雨是影片。
+  // 素材都以內嵌資料放在 assets/*.js，所以不受 file:// 跨來源限制
 
   const cv = canvas, c = cv.getContext("2d");
   const M = window.MEDIA || {}, pics = {};
@@ -615,39 +671,61 @@
   const off = (w, h) => { const k = document.createElement("canvas"); k.width = w; k.height = h; return k; };
   const gap = () => S.met === "some" ? R(60, 120) : S.met === "rest" ? R(25, 50) : R(180, 300);
 
-  for (const k of ["snow", "rain", "pane_bg", "pane_fg", "env", "ios"]) {
+  for (const k of ["pane_bg", "pane_fg", "env", "ios"]) {
     if (!M[k]) continue;
     const im = new Image();
     im.src = M[k];
     im.decode().then(() => { pics[k] = im; build(); }).catch(() => {});
   }
 
-  // 雪花：柔邊、略不規則，不是正圓
-  const flakes = [0, 1, 2].map((n) => {
-    const k = off(64, 64), x = k.getContext("2d"), im = x.createImageData(64, 64);
-    for (let j = 0; j < 64; j++) for (let i = 0; i < 64; i++) {
-      const u = (i - 31.5) / 32, v = (j - 31.5) / 32, a = Math.atan2(v, u);
-      const q = Math.hypot(u, v) * (1 + .05 * Math.sin(a * 2 + n * 2) + .04 * Math.sin(a * 3 + n));
-      const o = (j * 64 + i) * 4, f = Math.max(0, 1 - q);
-      im.data[o] = 236; im.data[o + 1] = 243; im.data[o + 2] = 255;
-      im.data[o + 3] = 255 * Math.min(1, f * f * (n === 2 ? 1.4 : 2.1));
+  /* 實拍循環：選到才載入，看不見就暫停 */
+  const film = (() => {
+    const blobs = {};
+    let key = "", v = null;
+    function start(k) {
+      const F = window.FILM || {};
+      if (F[k]) { blobs[k] = new Blob([Uint8Array.from(atob(F[k]), (ch) => ch.charCodeAt(0))], { type: "video/mp4" }); F[k] = ""; }
+      if (key !== k || !blobs[k]) return;
+      v = document.createElement("video");
+      v.muted = v.loop = v.playsInline = true;
+      v.src = URL.createObjectURL(blobs[k]);
+      v.addEventListener("loadeddata", () => { sync(); poke(300); });
     }
-    x.putImageData(im, 0, 0);
-    return k;
-  });
-
-  function cover(b, im) {
-    const k = Math.max(W / im.width, H / im.height), w = im.width * k, h = im.height * k;
-    b.imageSmoothingQuality = "high";
-    b.drawImage(im, (W - w) / 2, (H - h) / 2, w, h);
-  }
-  // 雨絲只有背後有光才看得見：查照片在那個位置有多亮
-  function lumAt(x, y) {
-    const L = M.rainLum;
-    if (!L) return .3;
-    const k = Math.max(W / 16, H / 9), u = ((x - W / 2) / (16 * k) + .5) * 32, v = ((y - H / 2) / (9 * k) + .5) * 18;
-    return L[Math.max(0, Math.min(17, v | 0)) * 32 + Math.max(0, Math.min(31, u | 0))] / 99;
-  }
+    function use(k) {
+      if (k === key) { sync(); return; }
+      if (v) { v.pause(); URL.revokeObjectURL(v.src); v.removeAttribute("src"); v.load(); v = null; }
+      key = k;
+      if (!k) return;
+      if (blobs[k]) { start(k); return; }
+      const el = document.createElement("script");
+      el.src = "assets/film_" + k + ".js";
+      el.onload = () => start(k);
+      document.head.appendChild(el);
+    }
+    function sync() {
+      if (!v) return;
+      v.playbackRate = Math.max(.35, Math.min(1.7, S.amt / 60));
+      if (document.hidden || still.matches) v.pause(); else v.play().catch(() => {});
+    }
+    // 循環回到開頭的瞬間可能還沒有畫面，那就留著上一格，不要閃黑
+    function draw() {
+      if (!v || v.readyState < 2) return !!v;
+      const k = Math.max(W / v.videoWidth, H / v.videoHeight), w = v.videoWidth * k, h = v.videoHeight * k;
+      c.drawImage(v, (W - w) / 2, (H - h) / 2, w, h);
+      return true;
+    }
+    // 影片出新的一格才重畫，不多畫也不漏
+    function wait(go) {
+      if (!v || v.paused || !v.requestVideoFrameCallback) return false;
+      let done = false;
+      const once = () => { if (!done) { done = true; clearTimeout(t); requestAnimationFrame(go); } };
+      const t = setTimeout(once, 250);
+      v.requestVideoFrameCallback(once);
+      return true;
+    }
+    document.addEventListener("visibilitychange", sync);
+    return { use, sync, draw, wait };
+  })();
 
   function build() {
     D = Math.min(S.perf === "save" ? 1 : 2, devicePixelRatio || 1); W = innerWidth; H = innerHeight;
@@ -665,19 +743,22 @@
         for (let i = 0; i < n * q; i++) P.push({ x: R(0, W), y: R(0, H), v, r: R(r0, r1), a: R(a0, a1), t, p: R(0, 6.3), f: R(.15, .45) });
       nextShot = T + gap();
     }
-    if (s === "snow") {
-      if (pics.snow) cover(b, pics.snow);
-      const k = W * H / 1e6;
-      for (let i = 0; i < 520 * k * few; i++) { const z = Math.random(); P.push({ x: R(0, W), y: R(0, H), r: R(.7, 1.5), v: R(13, 24), a: R(.22, .6), z: .25, p: R(0, 6.3), f: R(.1, .3), k: 0 }); }   // 遠：細密
-      for (let i = 0; i < 110 * k * few; i++) P.push({ x: R(0, W), y: R(0, H), r: R(1.5, 3), v: R(28, 46), a: R(.4, .8), z: .6, p: R(0, 6.3), f: R(.15, .4), k: i % 2 });
-      for (let i = 0; i < 12 * k * few; i++) P.push({ x: R(0, W), y: R(0, H), r: R(9, 22), v: R(60, 95), a: R(.07, .16), z: 1.3, p: R(0, 6.3), f: R(.1, .25), k: 2 });      // 近：失焦的大片
+    if (s === "snow") {                      // 柔邊的雪慢慢落下，落到地平線就消失
+      const n = Math.max(60, Math.min(190, W * H / 11000)) * few;
+      for (const [q, v0, v1, r0, r1, a0, a1, w] of [[.46, 9, 13, .7, 1.2, .2, .42, 3], [.4, 17, 25, 1.6, 2.5, .4, .68, 7], [.14, 31, 42, 3.4, 5.2, .5, .78, 12]])
+        for (let i = 0; i < n * q; i++) P.push({ x: R(0, W), y: R(0, H * .84), v: R(v0, v1), r: R(r0, r1), a: R(a0, a1), w, p: R(0, 6.3), f: R(.05, .13) });
+      // 地面只有一道細細的光：中間偏右最亮，兩端淡進黑裡。底下什麼都沒有
+      const line = new Path2D(), g = b.createLinearGradient(0, 0, W, 0);
+      for (let x = 0; x <= W + 8; x += 8) line[x ? "lineTo" : "moveTo"](x, ground(x));
+      for (const [q, a] of [[.02, 0], [.35, .4], [.66, 1], [.98, 0]]) g.addColorStop(q, `rgba(255,255,255,${a})`);
+      b.strokeStyle = g; b.lineWidth = 1; b.globalAlpha = .42; b.stroke(line); b.globalAlpha = 1;
     }
-    if (s === "rain") {
-      if (pics.rain) cover(b, pics.rain);
-      const k = W * H / 1e6;
-      for (let i = 0; i < 620 * k * few; i++) { const z = Math.pow(Math.random(), 1.8); P.push({ x: R(-60, W + 60), y: R(-H * .1, H), z, l: 10 + z * 46, v: 520 + z * 780, a: .10 + z * .16 }); }
-      P.hits = [];
+    if (s === "rain") {                      // 細線垂直落下，碰到看不見的水面，留下一圈漣漪
+      const n = Math.max(12, Math.min(64, W * H / 36000)) * few;
+      for (let i = 0; i < n; i++) { const p = drop({}); p.y = R(-.4 * H, p.end); P.push(p); }
+      P.rings = [];
     }
+    film.use(s === "filmsnow" ? "snow" : s === "filmrain" ? "rain" : "");
     if (s === "pane") pane.reset();
     poke(300);
   }
@@ -710,49 +791,63 @@
     }
   }
 
+  const ground = (x) => H * (.945 - .06 * Math.sin(x / W * 2 - .25) + .008 * Math.sin(x / W * 6 + 1));
+  const flake = (() => {
+    const k = off(64, 64), x = k.getContext("2d"), g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+    g.addColorStop(0, "#fff"); g.addColorStop(.45, "#fffffff0"); g.addColorStop(.75, "#ffffff60"); g.addColorStop(1, "#fff0");
+    x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+    return k;
+  })();
+
   function drawSnow(m) {
-    const wind = -6 + Math.sin(T * .07) * 9 + Math.sin(T * .19) * 4;      // 慢慢變的風
+    const wind = Math.sin(T * .06) * 5 + Math.sin(T * .17) * 2;            // 幾乎沒有風
     for (const p of P) {
       p.y += p.v * m;
-      p.x += (wind * (.5 + p.z) + Math.sin(T * p.f * 6.3 + p.p) * 9 * p.z) * m;
-      if (p.y > H + p.r) { p.y = -p.r; p.x = R(0, W); }
-      if (p.x < -p.r) p.x = W + p.r; else if (p.x > W + p.r) p.x = -p.r;
-      c.globalAlpha = p.a;
-      const q = p.r * 1.7;                   // 圖案邊緣是漸淡的，畫大一點才是看到的大小
-      c.drawImage(flakes[p.k], p.x - q, p.y - q, q * 2, q * 2);
+      p.x += (wind * p.v / 30 + Math.cos(T * p.f * 6.3 + p.p) * p.w) * m;
+      if (p.x < -6) p.x = W + 6; else if (p.x > W + 6) p.x = -6;
+      const left = ground(p.x) - p.y;
+      if (left < 0) { p.y = -8; p.x = R(0, W); continue; }
+      c.globalAlpha = p.a * Math.min(1, left / 26);
+      const q = p.r * 1.35;
+      c.drawImage(flake, p.x - q, p.y - q, q * 2, q * 2);
     }
   }
 
-  // 雨絲圖案先畫好一張，每根只要貼圖，全螢幕也不吃力
+  // z 是遠近：越近越長、越亮、越快，落點也越靠下
+  function drop(p) {
+    const z = p.z = Math.pow(Math.random(), 1.5);
+    p.x = R(0, W); p.l = 26 + z * 74; p.v = 330 + z * 430; p.a = .13 + z * .37;
+    p.end = H * (.74 + .24 * z); p.y = -R(0, .5 * H); p.hit = false;
+    return p;
+  }
+  // 雨絲先畫好一張：上面淡、下面亮。每根只要貼圖
   const streak = (() => {
-    const k = off(8, 128), x = k.getContext("2d"), g = x.createLinearGradient(0, 0, 0, 128);
-    g.addColorStop(0, "rgba(214,226,240,0)"); g.addColorStop(.78, "rgba(222,232,244,1)"); g.addColorStop(1, "rgba(222,232,244,0)");
-    x.fillStyle = g; x.fillRect(2, 0, 4, 128); x.globalAlpha = .4; x.fillRect(1, 0, 6, 128);
+    const k = off(1, 128), x = k.getContext("2d"), g = x.createLinearGradient(0, 0, 0, 128);
+    g.addColorStop(0, "#fff0"); g.addColorStop(1, "#fff");
+    x.fillStyle = g; x.fillRect(0, 0, 1, 128);
     return k;
   })();
 
   function drawRain(m) {
-    c.save(); c.transform(1, 0, -.07, 1, 0, 0);            // 整片一起斜一點
     for (const p of P) {
-      p.y += p.v * m; p.x -= p.v * .07 * m;
-      if (p.y - p.l > H) { p.y = -R(0, 120); p.x = R(-20, W + 90); }
-      const a = p.a * (.32 + 2.3 * lumAt(p.x, p.y - p.l / 2));
-      if (a < .03) continue;
-      const w = 1.3 + p.z * 1.5;
-      c.globalAlpha = Math.min(.55, a * 1.15);
-      c.drawImage(streak, p.x + .07 * p.y - w / 2, p.y - p.l, w, p.l);
+      p.y += p.v * m;
+      if (p.y >= p.end && !p.hit) { p.hit = true; P.rings.push({ x: p.x, y: p.end, z: p.z, t: 0 }); }
+      const top = p.y - p.l, low = Math.min(p.y, p.end);
+      if (top >= p.end) { drop(p); continue; }
+      if (low <= 0) continue;
+      c.globalAlpha = p.a;
+      c.drawImage(streak, 0, 0, 1, Math.max(1, 128 * (low - top) / p.l), p.x, top, .8 + p.z * .5, low - top);   // 入水的部分截掉
     }
-    c.restore();
-    // 地面的小水花：越遠越扁越小
-    const hits = P.hits;
-    if (m && hits.length < 70) for (let i = 0; i < 3; i++) if (Math.random() < m * 26) { const q = Math.random(); hits.push({ x: R(0, W), y: H * (.8 + .2 * q), q, t: 0 }); }
-    c.strokeStyle = "#dfe8f2"; c.lineWidth = .8;
-    for (let i = hits.length - 1; i >= 0; i--) {
-      const h = hits[i]; h.t += m * 2.6;
-      if (h.t >= 1) { hits.splice(i, 1); continue; }
-      const r = (2 + 9 * h.q) * h.t;
-      c.globalAlpha = (1 - h.t) * (.06 + .5 * lumAt(h.x, h.y));
-      c.beginPath(); c.ellipse(h.x, h.y, r, r * (.2 + .16 * h.q), 0, 0, 7); c.stroke();
+    // 一滴一圈：前後兩道弧亮、左右淡掉，像真的映著光，而不是描出來的橢圓
+    P.rings = P.rings.filter((o) => (o.t += m / (1.6 + o.z)) < 1);
+    c.lineWidth = 1;
+    for (const o of P.rings) {
+      const q = (6 + 34 * o.z) * (1 - Math.pow(1 - o.t, 2.2)), a = (.16 + .4 * o.z) * Math.pow(1 - o.t, 1.5);
+      if (q < .5) continue;
+      const g = c.createLinearGradient(o.x - q, 0, o.x + q, 0);
+      g.addColorStop(0, "#ffffff48"); g.addColorStop(.5, "#fff"); g.addColorStop(1, "#ffffff48");
+      c.strokeStyle = g; c.globalAlpha = a;
+      c.beginPath(); c.ellipse(o.x, o.y, q, q * (.2 + .08 * o.z), 0, 0, 7); c.stroke();
     }
   }
 
@@ -768,13 +863,14 @@
   function next() {
     const now = performance.now(), lively = now < awake, moving = S.scene !== "none" && !still.matches;
     if (!moving && !lively) { looping = false; return; }
+    if (!lively && film.wait(frame)) { every = 0; return; }
     const quick = shots.length || (lively && S.style === "ios"), fps = Math.max(FPS[S.perf], quick ? (S.perf === "save" ? 30 : 60) : 0);
     every = 1000 / fps;
     setTimeout(() => requestAnimationFrame(frame), Math.max(0, last + every - now - 5));
   }
   // 水晶的玻璃是畫出來的，介面一有變化就要跟著重畫
   new MutationObserver(() => { if (S.style === "ios") poke(1100); }).observe(document.body, { attributes: true, attributeFilter: ["class", "style", "data-style"] });
-  still.addEventListener("change", () => poke(300));
+  still.addEventListener("change", () => { film.sync(); poke(300); });
 
   function frame(now) {
     if (now - last < every - 3.5) { requestAnimationFrame(frame); return; }   // 高更新率螢幕會提早叫，等到該畫的那一格
@@ -789,7 +885,8 @@
     T += dt;
     const k = still.matches ? 0 : S.amt / 60, m = dt * k, s = S.scene;
     c.globalAlpha = 1;
-    if (s === "pane") { const o = pane.draw(m); if (o) c.drawImage(o, 0, 0, W, H); else c.drawImage(bg, 0, 0, W, H); }
+    if (s.startsWith("film")) { if (!film.draw()) c.drawImage(bg, 0, 0, W, H); }
+    else if (s === "pane") { const o = pane.draw(m); if (o) c.drawImage(o, 0, 0, W, H); else c.drawImage(bg, 0, 0, W, H); }
     else c.drawImage(bg, 0, 0, W, H);
     if (s === "star") drawStar(dt, m, k);
     else if (s === "snow") drawSnow(m);
@@ -1079,7 +1176,7 @@
     if (e.key === "Enter") {
       e.preventDefault();
       var value = parseInt(customInput.value, 10);
-      if (isFinite(value)) setDuration(value);
+      if (isFinite(value)) { setDuration(value); setRecents([Math.round(durationMs / 60000)].concat(recents)); }
       closeCustom();
     } else if (e.key === "Escape") {
       e.preventDefault();
@@ -1193,6 +1290,8 @@
   var session = store.get("session", null);     // 要在 setDuration 之前讀，它會清掉
   var savedMin = store.get("durationMin", 45);
   setDuration(typeof savedMin === "number" ? savedMin : 45);
+  var savedRecents = store.get("recentMins", null);
+  setRecents(Array.isArray(savedRecents) ? savedRecents : [durationMs / 60000]);   // 舊版沒有這項，先放上次用的
 
   if (session && session.min >= 1 && session.min <= 600 && session.left > 0 && session.left <= session.min * 60000) {
     var back = null;
