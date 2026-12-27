@@ -1,9 +1,19 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
+// 主行程建立視窗時帶進來的：是不是透明視窗、換視窗前的計時狀態
+let boot = { glass: false, resume: null };
+try {
+  boot = JSON.parse(decodeURIComponent(process.argv.find((a) => a.startsWith("--jy-boot=")).slice(10)));
+} catch (e) { /* 用預設值 */ }
+
 // 渲染層唯一的對外窗口。只暴露這幾個動作，不轉發任意 channel。
 contextBridge.exposeInMainWorld("desktop", {
   getAlwaysOnTop: () => ipcRenderer.invoke("always-on-top:get"),
   toggleAlwaysOnTop: () => ipcRenderer.invoke("always-on-top:toggle"),
+
+  glass: boot.glass === true,
+  resume: boot.resume,
+  setGlass: (value, resume) => ipcRenderer.invoke("window:glass", value, resume),
 
   getFullScreen: () => ipcRenderer.invoke("fullscreen:get"),
   toggleFullScreen: () => ipcRenderer.invoke("fullscreen:toggle"),

@@ -54,6 +54,9 @@
   .toolbar { position: fixed; z-index: 5; display: flex; font-size: 13px; color: var(--dim); }
   .toolbar button, .dock .txt, .dock .preset { min-height: 34px; padding: 0 11px; white-space: nowrap; transition: color .2s ease; }
   .toolbar button:hover, .dock .txt:hover, .dock .preset:hover, .toolbar .on, .dock .on { color: var(--on); }
+  /* 開著的項目：字變亮，底下一道短線。不只靠顏色分辨 */
+  .toolbar > button { position: relative; }
+  .toolbar > .on::after { content: ""; position: absolute; left: 50%; bottom: 2px; width: 16px; height: 2px; margin-left: -8px; border-radius: 2px; background: currentColor; }
   .dock { position: fixed; z-index: 5; left: 50%; bottom: 26px; translate: -50% 0; display: flex; align-items: center; font-size: 14px; color: var(--dim); }
   .run { width: 44px; height: 44px; border-radius: 50%; background: #f2f2f2; color: #111; display: grid; place-items: center; flex: none; }
   .run svg { fill: currentColor; }
@@ -122,6 +125,26 @@
   .art:is([data-style=retro], .crystal) .time i.c { width: .33em; }
   .art[data-style=retro] .time { filter: drop-shadow(0 .02em .05em #000c); }
   .art[data-style=retro] .time i::before { content: ""; position: absolute; left: 50%; top: 0; width: .736em; height: 100%; translate: -50% 0; background: var(--chrome) calc(var(--n) * 10%) 0 / 1100% 100%; }
+
+  /* 透明場景：看到的是桌布。介面出現時墊一層淡淡的暗，字才讀得清楚；開始後全部隱去 */
+  body.clear { background: transparent; }
+  body.clear::before { content: ""; position: fixed; inset: 0; z-index: 0; pointer-events: none; border-radius: 9px; background: radial-gradient(ellipse 60% 55% at 50% 50%, #0009, #0005 75%, #0004); box-shadow: inset 0 0 0 1px #ffffff2b; transition: opacity .7s ease; }
+  body.clear.fs::before { border-radius: 0; box-shadow: none; }
+  body.clear.idle::before { opacity: 0; }
+  body.clear.running.soft .center { opacity: var(--lum, .8); }
+  body.clear.running.idle .center, body.clear.running.idle .edge { opacity: 0; }
+  body.clear :is(.status, .total) { color: #f1f2f4; text-shadow: 0 0 14px #000, 0 1px 4px #000; }
+  body.clear .bar { background: #ffffff40; box-shadow: 0 0 10px #0006; }
+  body.clear .bar-fill { background: #fffffff0; }
+  body.clear .time { filter: drop-shadow(0 .02em .09em #000b); }
+  body.clear:not(.crystal) .toolbar { background: #121212c4; border-radius: 99px; padding: 0 8px; }
+  body.clear .toolbar > button { color: #b9bcc1; }
+  body.clear .toolbar > :is(button:hover, .on) { color: #fff; }
+  body.clear .cap { color: #fff; text-shadow: 0 0 10px #000, 0 1px 3px #000; }
+
+  body.clear .wc { color: #fff; filter: drop-shadow(0 0 3px #000c); }
+  body.clear[data-style=retro] .dock { background: #121212c4; }
+  body.clear[data-style=retro] .dock :is(.txt, .preset):not(.on, :hover) { color: #c3c5c9; }
 
   /* 全螢幕：標題列和視窗按鈕全部收掉 */
   body.fs :is(.cap, .wc, .drag) { display: none !important; }
@@ -376,6 +399,7 @@
   function showToast(text, label, action, ms) {
     $("toastText").textContent = text;
     $("toastBtn").textContent = label;
+    $("toastBtn").hidden = !label;
     toastAction = action;
     $("toast").hidden = false;
     clearTimeout(toastTimer);
@@ -409,6 +433,7 @@
   function start() {
     if (mode === "running") return;
     if (undoState) hideToast();
+    if (S.scene === "clear") wake();     // 透明場景開始後先看得到幾秒，再隱去
     if (mode === "done") { remainingMs = durationMs; lastShownSeconds = -1; }
     if (remainingMs <= 0) remainingMs = durationMs;
     ensureAudio();                       // 借這次使用者操作解除自動播放限制
@@ -496,7 +521,8 @@
   function dropRecent(m) {                  // 只從列上拿掉，不動正在跑的計時
     var before = recents.slice();
     setRecents(recents.filter(function (x) { return x !== m; }));
-    showToast("已移除 " + m + " 分鐘", "放回來", function () { setRecents(before); }, 6000);
+    store.set("droppedMin", m);
+    showToast("已移除 " + m + " 分鐘", "放回來", function () { store.set("droppedMin", 0); setRecents(before); }, 6000);
   }
 
   function finish() {
@@ -526,6 +552,7 @@
     clockHidden = value;
     document.body.classList.toggle("clock-hidden", value);
     btnHide.classList.toggle("on", value);
+    btnHide.textContent = value ? "顯示時鐘" : "隱藏時鐘";
     if (!value) {
       document.body.classList.remove("peek");
       clearTimeout(peekTimer);
@@ -555,7 +582,13 @@
 
   function onPointerActivity() { wake(); peek(); }
 
-  document.addEventListener("mousemove", onPointerActivity);
+  var lastMove = "";
+  document.addEventListener("mousemove", function (e) {
+    var at = [e.screenX, e.screenY, e.clientX, e.clientY].join();
+    if (e.isTrusted && at === lastMove) return;   // 畫面變化也會送出移動訊號，滑鼠沒動就不算
+    lastMove = at;
+    onPointerActivity();
+  });
   document.addEventListener("mousedown", onPointerActivity);
   document.addEventListener("wheel", onPointerActivity, { passive: true });
 
@@ -601,7 +634,7 @@
   /* ================= 外觀設定 ================= */
 
   const STYLES = [["retro", "Retro"], ["ios", "水晶"], ["win", "Windows"], ["mac", "Mac"]];
-  const SCENES = [["star", "星空"], ["snow", "雪"], ["rain", "雨"], ["pane", "雨窗"], ["filmsnow", "實拍雪"], ["filmrain", "實拍雨"], ["none", "純黑"]];
+  const SCENES = [["star", "星空"], ["snow", "雪"], ["rain", "雨"], ["pane", "雨窗"], ["filmsnow", "實拍雪"], ["filmrain", "實拍雨"], ["clear", "透明"], ["none", "純黑"]].filter((x) => x[0] !== "clear" || desktop);   // 瀏覽器開的看不到桌布
   const METEORS = [["off", "關"], ["rare", "3 到 5 分鐘"], ["some", "1 到 2 分鐘"], ["rest", "只在暫停時"]];
   const PERFS = [["save", "省電"], ["std", "標準"], ["smooth", "流暢"]];
   const S = { perf: "std", style: "retro", scene: "star", lastScene: "star", met: "rare", lum: 80, amt: 60, soft: true };
@@ -629,7 +662,8 @@
     for (const [id, , key] of GROUPS)
       for (const b of $(id).children) b.setAttribute("aria-pressed", String(b.dataset.k === S[key]));
     $("rowMeteor").hidden = S.scene !== "star";
-    $("rowAmount").hidden = S.scene === "none";
+    $("rowAmount").hidden = S.scene === "none" || S.scene === "clear";
+    document.body.classList.toggle("clear", S.scene === "clear" && !!desktop && desktop.glass);
     if (changed === "met") nextShot = T + gap();
     if (!changed || changed === "scene" || changed === "perf") build(); else poke(300);
   }
@@ -638,8 +672,17 @@
     if (key === "scene" && value !== "none") S.lastScene = value;
     S[key] = value;
     store.set("look", S);
+    if (syncGlass()) return;
     applyLook(key);
     if (key === "amt") film.sync();
+  }
+
+  // 「透明」需要另一種視窗：場景跟目前的視窗對不上，就請主行程換一個，計時接著跑
+  function syncGlass() {
+    if (!desktop || (S.scene === "clear") === desktop.glass) return false;
+    saveSession();
+    desktop.setGlass(S.scene === "clear", { running: mode === "running", endAt: endAt, hidden: clockHidden, panel: !lookPanel.hidden });
+    return true;
   }
 
   function toggleScene() { setLook("scene", S.scene === "none" ? S.lastScene : "none"); }
@@ -736,7 +779,7 @@
     const few = S.perf === "save" ? .6 : 1;
     bg = off(cv.width, cv.height);
     const b = bg.getContext("2d"), s = S.scene;
-    b.scale(D, D); b.fillStyle = "#000"; b.fillRect(0, 0, W, H);
+    b.scale(D, D); b.fillStyle = "#000"; if (s !== "clear") b.fillRect(0, 0, W, H);
     if (s === "star") {
       const n = Math.max(170, Math.min(460, W * H / 4200));
       for (const [q, v, r0, r1, a0, a1, t] of [[.55, .96, .4, .8, .14, .34, .12], [.3, 2.1, .6, 1.1, .3, .6, .18], [.15, 3.9, .9, 1.7, .55, 1, .24]])
@@ -861,7 +904,7 @@
     if (!looping) { looping = true; requestAnimationFrame(frame); }
   }
   function next() {
-    const now = performance.now(), lively = now < awake, moving = S.scene !== "none" && !still.matches;
+    const now = performance.now(), lively = now < awake, moving = S.scene !== "none" && S.scene !== "clear" && !still.matches;
     if (!moving && !lively) { looping = false; return; }
     if (!lively && film.wait(frame)) { every = 0; return; }
     const quick = shots.length || (lively && S.style === "ios"), fps = Math.max(FPS[S.perf], quick ? (S.perf === "save" ? 30 : 60) : 0);
@@ -885,7 +928,8 @@
     T += dt;
     const k = still.matches ? 0 : S.amt / 60, m = dt * k, s = S.scene;
     c.globalAlpha = 1;
-    if (s.startsWith("film")) { if (!film.draw()) c.drawImage(bg, 0, 0, W, H); }
+    if (s === "clear") c.clearRect(0, 0, W, H);
+    else if (s.startsWith("film")) { if (!film.draw()) c.drawImage(bg, 0, 0, W, H); }
     else if (s === "pane") { const o = pane.draw(m); if (o) c.drawImage(o, 0, 0, W, H); else c.drawImage(bg, 0, 0, W, H); }
     else c.drawImage(bg, 0, 0, W, H);
     if (s === "star") drawStar(dt, m, k);
@@ -1031,7 +1075,7 @@
           uniform vec4 box; uniform vec2 res; out vec2 p;
           void main(){ vec2 q = vec2(gl_VertexID & 1, gl_VertexID >> 1); p = box.xy + q * box.zw; gl_Position = vec4(p / res * vec2(2., -2.) + vec2(-1., 1.), 0, 1); }`, `
           in vec2 p; out vec4 o;
-          uniform sampler2D sky, env, dig; uniform vec4 rc, cell; uniform vec2 res; uniform float rad, alpha, frost, D; uniform int kind;
+          uniform sampler2D sky, env, dig; uniform vec4 rc, cell; uniform vec2 res; uniform float rad, alpha, frost, D, clear; uniform int kind;
           vec3 room(vec3 d, float lod){ return textureLod(env, vec2(atan(d.x, d.z) / 6.28319 + .5, acos(clamp(d.y, -1., 1.)) / 3.14159), lod).rgb; }
           vec3 back(vec2 q, float lod){ return textureLod(sky, clamp(q / res, .002, .998), lod).rgb; }
           vec3 soft(vec2 q, float lod){                               // 磨砂：多點取樣，避免 mipmap 的方塊感
@@ -1080,7 +1124,9 @@
               body += ref * (.03 + .55 * fr * rim) + rim * (.10 + .55 * pow(abs(dot(normalize(n.xy + 1e-5), normalize(vec2(-.6, .8)))), 5.));
             }
             float a = m * alpha;
-            o = vec4(min(body, 1.) * a, a);
+            body = min(body, 1.);
+            float solid = clear > 0. ? min(1., (kind == 1 ? .16 : .5) + max(body.r, max(body.g, body.b))) : 1.;
+            o = vec4(body * a, a * solid);
           }`);
         gl.uniform1i(u.sky, 0); gl.uniform1i(u.env, 1); gl.uniform1i(u.dig, 2);
         texture(gl, 0, null, true); texture(gl, 1, pics.env, true); texture(gl, 2, pics.ios);
@@ -1101,6 +1147,7 @@
       if (!on) return;
       if (el.width !== cv.width || el.height !== cv.height) { el.width = cv.width; el.height = cv.height; gl.viewport(0, 0, el.width, el.height); gl.uniform2f(u.res, el.width, el.height); gl.uniform1f(u.D, D); }
       gl.activeTexture(gl.TEXTURE0); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cv); gl.generateMipmap(gl.TEXTURE_2D);
+      gl.uniform1f(u.clear, S.scene === "clear" ? 1 : 0);
       gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
       let a = Math.min(1, +getComputedStyle($("center")).opacity * 1.2);   // 太透明就不像水晶了
       if (a > .005) for (const b of timeEl.children) {
@@ -1126,10 +1173,17 @@
 
   /* ================= 置頂 / 全螢幕 ================= */
 
+  function showTop(value, say) {
+    btnTop.classList.toggle("on", value);
+    btnTop.textContent = value ? "已置頂" : "置頂";
+    btnTop.setAttribute("aria-pressed", String(value));
+    if (say && !undoState) showToast(value ? "已置頂，會蓋在其他視窗上面" : "已取消置頂", "", null, 1800);
+  }
+
   function toggleAlwaysOnTop() {
     if (!desktop) return;
     desktop.toggleAlwaysOnTop().then(function (value) {
-      btnTop.classList.toggle("on", value);
+      showTop(value, true);
     });
   }
 
@@ -1176,7 +1230,7 @@
     if (e.key === "Enter") {
       e.preventDefault();
       var value = parseInt(customInput.value, 10);
-      if (isFinite(value)) { setDuration(value); setRecents([Math.round(durationMs / 60000)].concat(recents)); }
+      if (isFinite(value)) { setDuration(value); store.set("droppedMin", 0); setRecents([Math.round(durationMs / 60000)].concat(recents)); }
       closeCustom();
     } else if (e.key === "Escape") {
       e.preventDefault();
@@ -1256,7 +1310,7 @@
       else if (name === "toggle-hide") setClockHidden(!clockHidden);
     });
     desktop.onAlwaysOnTopChanged(function (value) {
-      btnTop.classList.toggle("on", value);
+      showTop(value, true);
     });
     desktop.onFullScreenChanged(function (value) {
       showFull(value);
@@ -1265,7 +1319,7 @@
       b.addEventListener("click", function () { desktop.windowAction(b.dataset.w); });
     });
     desktop.getAlwaysOnTop().then(function (value) {
-      btnTop.classList.toggle("on", value);
+      showTop(value, false);
     });
     desktop.getFullScreen().then(function (value) {
       showFull(value);
@@ -1287,17 +1341,28 @@
     document.body.classList.add("art");
   }
 
+  // 為了換透明視窗而重開時，主行程會把計時狀態交過來；只用一次，之後重新載入不算
+  var handed = null;
+  try {
+    if (desktop && desktop.resume && !sessionStorage.getItem("srt.handed")) handed = desktop.resume;
+    sessionStorage.setItem("srt.handed", "1");
+  } catch (e) { /* 忽略 */ }
+
   var session = store.get("session", null);     // 要在 setDuration 之前讀，它會清掉
   var savedMin = store.get("durationMin", 45);
   setDuration(typeof savedMin === "number" ? savedMin : 45);
   var savedRecents = store.get("recentMins", null);
-  setRecents(Array.isArray(savedRecents) ? savedRecents : [durationMs / 60000]);   // 舊版沒有這項，先放上次用的
+  if (!Array.isArray(savedRecents)) savedRecents = [];
+  var lastMin = durationMs / 60000;                 // 正在用的時間也要在列上，除非是自己移除的
+  if (savedRecents.indexOf(lastMin) < 0 && store.get("droppedMin", 0) !== lastMin) savedRecents = [lastMin].concat(savedRecents);
+  setRecents(savedRecents);
 
   if (session && session.min >= 1 && session.min <= 600 && session.left > 0 && session.left <= session.min * 60000) {
     var back = null;
     try {
       back = JSON.parse(sessionStorage.getItem("srt.recover"));
       sessionStorage.removeItem("srt.recover");
+      if (!back) back = handed;
     } catch (e) { /* 忽略 */ }
     showDuration(session.min);
     remainingMs = session.left;
@@ -1324,9 +1389,11 @@
   });
 
   applyLook();
+  syncGlass();
 
   applyMode();
   wake();
+  if (handed && handed.panel) showPanel("look");
 })();
 </script>
 </body>

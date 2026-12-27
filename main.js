@@ -1,24 +1,36 @@
-const { app, BrowserWindow, globalShortcut, ipcMain, powerMonitor, powerSaveBlocker } = require("electron");
+const { app, BrowserWindow, globalShortcut, ipcMain, powerMonitor, powerSaveBlocker, screen } = require("electron");
+const fs = require("fs");
 const path = require("path");
 
 let win = null;
 let endTimer = null;               // 時間到由主行程叫醒畫面
 let blockerId = null;              // 計時中不讓螢幕關掉
 const shortcutIssues = [];         // 註冊失敗的全域快捷鍵
+let glass = false;                 // 目前視窗是不是透明的（「透明」場景）
+let filled = null;                 // 透明視窗鋪滿螢幕前的大小
 
-function createWindow() {
-  win = new BrowserWindow({
+// 透明與否只能在建立視窗時決定，所以要先記著上次是哪一種
+const memo = () => path.join(app.getPath("userData"), "window.json");
+function readGlass() {
+  try { return JSON.parse(fs.readFileSync(memo(), "utf8")).glass === true; } catch (e) { return false; }
+}
+
+function createWindow(resume, bounds) {
+  const w = win = new BrowserWindow({
     width: 1000,
     height: 720,
+    ...bounds,
     minWidth: 420,
     minHeight: 320,
     title: "靜閱",
     frame: false,                 // 標題列由各風格自己畫
-    backgroundColor: "#000000",
+    transparent: glass,
+    backgroundColor: glass ? "#00000000" : "#000000",
     autoHideMenuBar: true,
     show: false,
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
+      additionalArguments: ["--jy-boot=" + encodeURIComponent(JSON.stringify({ glass, resume: resume || null }))],
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -28,17 +40,65 @@ function createWindow() {
     }
   });
 
-  win.once("ready-to-show", () => win.show());
-  win.on("closed", () => {
+  w.once("ready-to-show", () => w.show());
+  w.on("closed", () => {
+    if (win !== w) return;         // 換成另一種視窗時，舊的關掉不影響新的
     setTimer(false, 0);
     win = null;
   });
 
   // 全螢幕狀態可能由系統手勢改變，同步回畫面。
-  win.on("enter-full-screen", () => send("fullscreen-changed", true));
-  win.on("leave-full-screen", () => send("fullscreen-changed", false));
+  w.on("enter-full-screen", () => send("fullscreen-changed", true));
+  w.on("leave-full-screen", () => send("fullscreen-changed", false));
 
-  win.loadFile("index.html");
+  w.loadFile("index.html");
+  return w;
+}
+
+// 螢幕縮放不是整數倍時，無邊框視窗每設定一次大小就會多出幾點，量出誤差補回去
+function place(w, want) {
+  const ask = { ...want };
+  for (let i = 0; i < 4; i++) {
+    w.setBounds(ask);
+    const got = w.getBounds();
+    if (["x", "y", "width", "height"].every((k) => got[k] === want[k])) return;
+    for (const k in ask) ask[k] += want[k] - got[k];
+  }
+}
+
+// 換成透明／不透明的視窗：位置、置頂、全螢幕和計時都接過去
+function setGlass(value, resume) {
+  if (!win || win.isDestroyed() || value === glass) return;
+  const old = win, full = isFull(), top = old.isAlwaysOnTop(), bounds = filled || old.getNormalBounds();
+  glass = value;
+  filled = null;
+  try { fs.writeFileSync(memo(), JSON.stringify({ glass })); } catch (e) { /* 記不住就下次再換 */ }
+  const next = createWindow(resume, bounds);
+  place(next, bounds);
+  if (top) setAlwaysOnTop(true);
+  next.once("show", () => {
+    if (full) setFull(true);
+    if (!old.isDestroyed()) old.destroy();
+  });
+}
+
+// 透明視窗不用系統全螢幕：那會讓動態桌布以為有遊戲在跑而暫停。改成鋪滿螢幕，四邊各讓 2 點
+function isFull() {
+  return !!win && !win.isDestroyed() && (glass ? filled !== null : win.isFullScreen());
+}
+function setFull(value) {
+  if (!glass) { win.setFullScreen(value); return; }
+  if (value === (filled !== null)) return;
+  if (value) {
+    filled = win.getBounds();
+    const d = screen.getDisplayMatching(filled).bounds;
+    place(win, { x: d.x + 2, y: d.y + 2, width: d.width - 4, height: d.height - 4 });
+  } else {
+    const back = filled;
+    filled = null;
+    place(win, back);
+  }
+  send("fullscreen-changed", value);
 }
 
 function send(channel, payload) {
@@ -90,12 +150,12 @@ ipcMain.handle("always-on-top:toggle", () => {
   return setAlwaysOnTop(!win.isAlwaysOnTop());
 });
 
-ipcMain.handle("fullscreen:get", () => (win && !win.isDestroyed() ? win.isFullScreen() : false));
+ipcMain.handle("fullscreen:get", () => isFull());
 
 ipcMain.handle("fullscreen:toggle", () => {
   if (!win || win.isDestroyed()) return false;
-  const next = !win.isFullScreen();
-  win.setFullScreen(next);
+  const next = !isFull();
+  setFull(next);
   return next;
 });
 
@@ -104,11 +164,18 @@ ipcMain.handle("timer:set", (_event, running, endAt) => {
   setTimer(running === true, endAt);
 });
 
+ipcMain.handle("window:glass", (_event, value, r) => {
+  setGlass(value === true, r && typeof r === "object"
+    ? { running: r.running === true, endAt: Number(r.endAt) || 0, hidden: r.hidden === true, panel: r.panel === true }
+    : null);
+});
+
 ipcMain.handle("shortcuts:issues", () => shortcutIssues);
 
 ipcMain.handle("window:action", (_event, name) => {
   if (!win || win.isDestroyed()) return;
   if (name === "minimize") win.minimize();
+  else if (name === "maximize" && glass) setFull(!isFull());
   else if (name === "maximize") win.isMaximized() ? win.unmaximize() : win.maximize();
   else if (name === "close") win.close();
 });
@@ -127,6 +194,7 @@ app.on("second-instance", () => {
 app.whenReady().then(() => {
   if (!primary) return;
   registerGlobalShortcuts();
+  glass = readGlass();
   createWindow();
   powerMonitor.on("resume", () => send("timer-tick"));   // 手動睡眠後醒來，馬上對一次時間
 
