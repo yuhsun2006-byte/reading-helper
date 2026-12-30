@@ -14,6 +14,8 @@ contextBridge.exposeInMainWorld("desktop", {
   glass: boot.glass === true,
   resume: boot.resume,
   setGlass: (value, resume) => ipcRenderer.invoke("window:glass", value, resume),
+  // 透明場景：把同一個螢幕上的其他視窗縮小，false 時還原
+  setTidy: (value) => ipcRenderer.invoke("window:tidy", value),
 
   getFullScreen: () => ipcRenderer.invoke("fullscreen:get"),
   toggleFullScreen: () => ipcRenderer.invoke("fullscreen:toggle"),

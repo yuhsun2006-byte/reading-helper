@@ -1,4 +1,5 @@
 const { app, BrowserWindow, globalShortcut, ipcMain, powerMonitor, powerSaveBlocker, screen } = require("electron");
+const { execFile, execFileSync } = require("child_process");
 const fs = require("fs");
 const path = require("path");
 
@@ -8,6 +9,9 @@ let blockerId = null;              // 計時中不讓螢幕關掉
 const shortcutIssues = [];         // 註冊失敗的全域快捷鍵
 let glass = false;                 // 目前視窗是不是透明的（「透明」場景）
 let filled = null;                 // 透明視窗鋪滿螢幕前的大小
+let tidy = false;                  // 透明場景要不要收起同螢幕的其他視窗
+let stowed = [];                   // 被我們縮小的視窗，離開時照原本的狀態打開
+let chores = Promise.resolve();    // 收起和還原排隊做，切來切去才不會打架
 
 // 透明與否只能在建立視窗時決定，所以要先記著上次是哪一種
 const memo = () => path.join(app.getPath("userData"), "window.json");
@@ -77,9 +81,61 @@ function setGlass(value, resume) {
   place(next, bounds);
   if (top) setAlwaysOnTop(true);
   next.once("show", () => {
+    place(next, bounds);                     // 兩個螢幕縮放比例不同時，顯示的那一刻大小會再變一次
     if (full) setFull(true);
-    if (!old.isDestroyed()) old.destroy();
+    if (value) dissolve(old); else if (!old.isDestroyed()) old.destroy();
   });
+}
+
+// 換成透明視窗時，舊的黑底慢慢化開，露出後面的桌布
+function dissolve(old) {
+  const from = Date.now();
+  const timer = setInterval(() => {
+    if (old.isDestroyed()) { clearInterval(timer); return; }
+    const t = (Date.now() - from) / 320;
+    if (t >= 1) { clearInterval(timer); old.destroy(); return; }
+    old.setOpacity(1 - t * t * (3 - 2 * t));
+  }, 16);
+}
+
+/* 透明場景要看得到桌布，所以把同一個螢幕上的其他視窗縮到工作列，離開時再打開。
+   另一個螢幕不動。用 Windows 內建的 PowerShell 和輔助功能介面，不需要裝套件；失敗就算了，不影響計時 */
+const HEAD = "$ErrorActionPreference='SilentlyContinue'; Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes,System.Windows.Forms; $A=[Windows.Automation.AutomationElement]; $P=[Windows.Automation.WindowPattern]::Pattern; ";
+function stowScript(handle, pid) {
+  return HEAD + "$at={param($h) [Windows.Forms.Screen]::FromHandle([IntPtr][long]$h).DeviceName}; $mine=& $at " + handle + "; " +
+    "foreach($k in $A::RootElement.FindAll('Children',[Windows.Automation.Condition]::TrueCondition)){ $c=$k.Current; $w=$null; " +
+    "if($c.ProcessId -eq " + pid + " -or $c.IsOffscreen -or -not $k.TryGetCurrentPattern($P,[ref]$w)){continue}; $s=$w.Current; $v=[string]$s.WindowVisualState; $h=$c.NativeWindowHandle; " +
+    "if(-not $s.CanMinimize -or $v -eq 'Minimized' -or (& $at $h) -ne $mine){continue}; $w.SetWindowVisualState('Minimized'); \"${h}:$v\" }";
+}
+function unstowScript(list) {
+  return HEAD + "foreach($q in " + list.map((x) => "'" + x + "'").join(",") + "){ $h,$v=$q.Split(':'); $w=$A::FromHandle([IntPtr][long]$h).GetCurrentPattern($P); " +
+    "if($w.Current.WindowVisualState -eq 'Minimized'){ $w.SetWindowVisualState($v) } }";
+}
+const shell = (code) => ["-NoProfile", "-NonInteractive", "-Command", code];
+function run(code) {
+  return new Promise((done) => execFile("powershell.exe", shell(code), { windowsHide: true, timeout: 10000 }, (e, out) => done(String(out || ""))));
+}
+function setTidy(value) {
+  if (process.platform !== "win32" || value === tidy) return;
+  tidy = value;
+  chores = chores.then(async () => {
+    if (!win || win.isDestroyed()) return;
+    if (tidy && !stowed.length) {
+      const h = win.getNativeWindowHandle(), id = h.length === 8 ? h.readBigUInt64LE(0) : h.readUInt32LE(0);
+      stowed = (await run(stowScript(id, process.pid))).split(/\s+/).filter((x) => /^\d+:(Normal|Maximized)$/.test(x));
+    } else if (!tidy && stowed.length) {
+      const back = stowed.reverse();           // 從最底下的開始打開，前後順序才跟原本一樣
+      stowed = [];
+      await run(unstowScript(back));
+      if (win && !win.isDestroyed()) { win.moveTop(); win.focus(); }
+    }
+  }).catch(() => {});
+}
+// 程式要關了：視窗已經看不到，花不到一秒把別人的視窗還原完再結束
+function unstowOnQuit() {
+  if (!stowed.length) return;
+  try { execFileSync("powershell.exe", shell(unstowScript(stowed.reverse())), { windowsHide: true, timeout: 6000, stdio: "ignore" }); } catch (e) { /* 使用者自己從工作列打開 */ }
+  stowed = [];
 }
 
 // 透明視窗不用系統全螢幕：那會讓動態桌布以為有遊戲在跑而暫停。改成鋪滿螢幕，四邊各讓 2 點
@@ -170,6 +226,8 @@ ipcMain.handle("window:glass", (_event, value, r) => {
     : null);
 });
 
+ipcMain.handle("window:tidy", (_event, value) => { setTidy(value === true); });
+
 ipcMain.handle("shortcuts:issues", () => shortcutIssues);
 
 ipcMain.handle("window:action", (_event, name) => {
@@ -208,5 +266,6 @@ app.on("window-all-closed", () => {
 });
 
 app.on("will-quit", () => {
+  unstowOnQuit();
   globalShortcut.unregisterAll();
 });
